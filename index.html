@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ワード スクランブル チャレンジ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes bounce-letter { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-8px)} }
+  .bounce-letter { animation: bounce-letter 0.4s ease; }
+  @keyframes correct-flash { 0%,100%{background-color:rgb(30,41,59)} 50%{background-color:rgb(21,128,61)} }
+  .correct-flash { animation: correct-flash 0.5s ease; }
+  @keyframes wrong-flash { 0%,100%{background-color:rgb(30,41,59)} 50%{background-color:rgb(185,28,28)} }
+  .wrong-flash { animation: wrong-flash 0.5s ease; }
+</style>
+</head>
+<body class="bg-slate-900 text-white min-h-screen flex flex-col items-center justify-center p-4">
+
+<h1 class="text-3xl font-bold mb-1 text-cyan-400">ワード スクランブル</h1>
+<p class="text-slate-400 text-sm mb-4">シャッフルされた文字を並び替えて単語を当てよう！</p>
+
+<!-- メニュー画面 -->
+<div id="menu-screen" class="w-full max-w-md">
+  <div class="bg-slate-800 rounded-2xl p-6 shadow-xl">
+    <h2 class="text-lg font-bold mb-4 text-center">難易度選択</h2>
+    <div class="grid grid-cols-3 gap-3 mb-6">
+      <button onclick="startGame('easy')" class="bg-green-700 hover:bg-green-600 rounded-xl py-4 font-bold transition flex flex-col items-center" aria-label="かんたん（3〜4文字）">
+        <span class="text-2xl">🟢</span>
+        <span class="text-sm mt-1">かんたん</span>
+        <span class="text-xs text-green-200">3〜4文字</span>
+      </button>
+      <button onclick="startGame('medium')" class="bg-blue-700 hover:bg-blue-600 rounded-xl py-4 font-bold transition flex flex-col items-center" aria-label="ふつう（5〜6文字）">
+        <span class="text-2xl">🔵</span>
+        <span class="text-sm mt-1">ふつう</span>
+        <span class="text-xs text-blue-200">5〜6文字</span>
+      </button>
+      <button onclick="startGame('hard')" class="bg-red-700 hover:bg-red-600 rounded-xl py-4 font-bold transition flex flex-col items-center" aria-label="むずかしい（7文字以上）">
+        <span class="text-2xl">🔴</span>
+        <span class="text-sm mt-1">むずかしい</span>
+        <span class="text-xs text-red-200">7文字以上</span>
+      </button>
+    </div>
+    <div id="hs-display" class="grid grid-cols-3 gap-2 text-center text-sm"></div>
+  </div>
+</div>
+
+<!-- ゲーム画面 -->
+<div id="game-screen" class="w-full max-w-md hidden">
+  <div class="bg-slate-800 rounded-2xl p-6 shadow-xl">
+    <!-- ヘッダー -->
+    <div class="flex justify-between items-center mb-3">
+      <div class="text-center">
+        <div class="text-xs text-slate-400">問題</div>
+        <div id="q-count" class="text-xl font-bold text-cyan-400">1/20</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-slate-400">残り時間</div>
+        <div id="timer" class="text-2xl font-bold text-orange-400" aria-live="polite">3:00</div>
+      </div>
+      <div class="text-center">
+        <div class="text-xs text-slate-400">スコア</div>
+        <div id="score" class="text-xl font-bold text-yellow-400" aria-live="polite">0</div>
+      </div>
+    </div>
+
+    <!-- 進捗バー -->
+    <div class="w-full bg-slate-700 rounded-full h-2 mb-4">
+      <div id="time-bar" class="bg-orange-400 h-2 rounded-full transition-all" style="width:100%"></div>
+    </div>
+
+    <!-- ストリーク -->
+    <div id="streak-display" class="text-center mb-3 h-6 text-sm font-bold text-yellow-400" aria-live="polite"></div>
+
+    <!-- スクランブル文字 -->
+    <div id="scrambled-word" class="flex justify-center gap-2 mb-4 flex-wrap" role="img" aria-label="シャッフルされた文字"></div>
+
+    <!-- 入力 -->
+    <input id="word-input" type="text" autocomplete="off" autocorrect="off" spellcheck="false"
+      class="w-full bg-slate-700 rounded-xl px-4 py-3 text-2xl text-center font-bold tracking-widest focus:outline-none focus:ring-2 focus:ring-cyan-400 uppercase"
+      placeholder="答えを入力..." aria-label="単語を入力">
+
+    <div class="flex gap-2 mt-3">
+      <button onclick="submitAnswer()" class="flex-1 bg-cyan-500 hover:bg-cyan-400 text-black font-bold rounded-xl py-2 transition" aria-label="答えを送信">確認 ↵</button>
+      <button onclick="useHint()" id="hint-btn" class="bg-yellow-600 hover:bg-yellow-500 rounded-xl px-4 py-2 font-bold transition text-sm" aria-label="ヒントを使う">💡ヒント</button>
+      <button onclick="skipWord()" class="bg-slate-600 hover:bg-slate-500 rounded-xl px-4 py-2 font-bold transition text-sm" aria-label="スキップ">スキップ</button>
+    </div>
+
+    <!-- メッセージ -->
+    <div id="msg" class="text-center mt-3 h-6 font-bold" aria-live="assertive"></div>
+  </div>
+</div>
+
+<!-- 結果画面 -->
+<div id="result-screen" class="w-full max-w-md hidden">
+  <div class="bg-slate-800 rounded-2xl p-6 shadow-xl text-center">
+    <div id="res-emoji" class="text-5xl mb-3"></div>
+    <h2 class="text-2xl font-bold mb-2 text-cyan-400">チャレンジ終了！</h2>
+    <div id="res-score" class="text-4xl font-bold text-yellow-400 my-3"></div>
+    <div id="res-detail" class="text-slate-300 mb-2"></div>
+    <div id="res-streak" class="text-orange-400 font-bold mb-2"></div>
+    <div id="res-new" class="text-green-400 font-bold text-xl mb-4"></div>
+    <div class="flex gap-2">
+      <button onclick="showMenu()" class="flex-1 bg-slate-600 hover:bg-slate-500 rounded-xl py-3 font-bold transition">メニューへ</button>
+      <button onclick="startGame(currentDifficulty)" class="flex-1 bg-cyan-500 hover:bg-cyan-400 text-black rounded-xl py-3 font-bold transition">もう一度</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const WORDS = {
+  easy: ["cat","dog","hat","run","big","hot","cup","sun","car","bed","fly","map","bag","fox","pen","egg","arm","sea","win","key","joy","sky","bus","cut","red","far","old","war","new","top","end","age","air","low","dry","wet","raw","mad","sad","fit","tap","nut","rub","dig","sit","hop","wax","zip","nap"],
+  medium: ["apple","beach","crane","dance","eagle","fancy","grace","happy","image","joker","knife","lemon","magic","night","ocean","peace","quest","river","smile","tiger","union","value","water","xenon","youth","zebra","bland","crisp","flute","gloom","harsh","indie","jelly","kayak","lunar","maple","nasty","orbit","panic","quirk","relay","savor","timid","ultra","vivid","wafer","yacht","zesty","blaze","chunk"],
+  hard: ["captain","freedom","harvest","insulin","jasmine","kingdom","lantern","morning","nucleus","organic","pattern","quarter","rainbow","scandal","thunder","unknown","vampire","witness","anxiety","billion","century","dolphin","emperor","fantasy","goddess","horizon","integer","justify","kitchen","library","million","network","opinion","process","quantum","referee","silicon","texture","upgrade","village","warrior","eclipse","fiction","garbage","history","improve","journey","license","machine","nothing"],
+};
+
+let currentDifficulty = 'medium';
+let wordList = [];
+let currentIdx = 0;
+let currentWord = '';
+let score = 0;
+let timeLeft = 180;
+let timerInterval = null;
+let streak = 0;
+let maxStreak = 0;
+let hintUsed = false;
+let correct = 0;
+let skipped = 0;
+
+function scramble(word) {
+  const arr = word.split('');
+  let result;
+  do { result = [...arr].sort(() => Math.random() - 0.5); }
+  while (result.join('') === word && word.length > 1);
+  return result;
+}
+
+function getHS(diff) { return JSON.parse(localStorage.getItem(`scramble-hs-${diff}`) || '{"score":0,"streak":0}'); }
+function setHS(diff, s, st) {
+  const prev = getHS(diff);
+  const ns = Math.max(prev.score, s);
+  const nst = Math.max(prev.streak, st);
+  localStorage.setItem(`scramble-hs-${diff}`, JSON.stringify({score: ns, streak: nst}));
+  return s > prev.score;
+}
+
+function showMenu() {
+  if (timerInterval) clearInterval(timerInterval);
+  document.getElementById('menu-screen').classList.remove('hidden');
+  document.getElementById('game-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.add('hidden');
+  renderHS();
+}
+
+function renderHS() {
+  const el = document.getElementById('hs-display');
+  const diffs = ['easy','medium','hard'];
+  const labels = ['かんたん','ふつう','むずかしい'];
+  el.innerHTML = diffs.map((d, i) => {
+    const hs = getHS(d);
+    return `<div class="bg-slate-700 rounded-lg p-2"><div class="text-slate-400 text-xs">${labels[i]}</div><div class="font-bold text-yellow-300">${hs.score}点</div><div class="text-xs text-orange-300">🔥${hs.streak}連</div></div>`;
+  }).join('');
+}
+
+function startGame(diff) {
+  currentDifficulty = diff;
+  wordList = [...WORDS[diff]].sort(() => Math.random() - 0.5).slice(0, 20);
+  currentIdx = 0;
+  score = 0;
+  streak = 0;
+  maxStreak = 0;
+  correct = 0;
+  skipped = 0;
+  timeLeft = 180;
+  hintUsed = false;
+
+  document.getElementById('menu-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.add('hidden');
+  document.getElementById('game-screen').classList.remove('hidden');
+
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    timeLeft--;
+    updateTimer();
+    if (timeLeft <= 0) { clearInterval(timerInterval); endGame(); }
+  }, 1000);
+
+  showWord();
+}
+
+function updateTimer() {
+  const m = Math.floor(timeLeft / 60);
+  const s = timeLeft % 60;
+  document.getElementById('timer').textContent = `${m}:${s.toString().padStart(2,'0')}`;
+  document.getElementById('time-bar').style.width = `${(timeLeft / 180) * 100}%`;
+  if (timeLeft <= 30) document.getElementById('timer').classList.add('text-red-400');
+}
+
+function showWord() {
+  if (currentIdx >= wordList.length) { endGame(); return; }
+  currentWord = wordList[currentIdx];
+  hintUsed = false;
+  document.getElementById('q-count').textContent = `${currentIdx + 1}/20`;
+  document.getElementById('score').textContent = score;
+  document.getElementById('word-input').value = '';
+  document.getElementById('msg').textContent = '';
+  document.getElementById('hint-btn').textContent = '💡ヒント';
+  document.getElementById('hint-btn').disabled = false;
+
+  const letters = scramble(currentWord);
+  const el = document.getElementById('scrambled-word');
+  el.innerHTML = letters.map(l =>
+    `<div class="bg-cyan-700 text-white font-extrabold text-3xl w-12 h-12 flex items-center justify-center rounded-lg uppercase select-none">${l}</div>`
+  ).join('');
+
+  updateStreak();
+  document.getElementById('word-input').focus();
+}
+
+function updateStreak() {
+  const el = document.getElementById('streak-display');
+  if (streak >= 3) el.textContent = `🔥 ${streak}連続正解！`;
+  else el.textContent = '';
+}
+
+function submitAnswer() {
+  const input = document.getElementById('word-input');
+  const ans = input.value.trim().toLowerCase();
+  if (!ans) return;
+
+  const card = document.getElementById('game-screen').querySelector('.bg-slate-800');
+  if (ans === currentWord) {
+    let pts = hintUsed ? 1 : (currentWord.length >= 7 ? 3 : currentWord.length >= 5 ? 2 : 1);
+    if (streak >= 5) pts = Math.floor(pts * 1.5);
+    score += pts;
+    correct++;
+    streak++;
+    maxStreak = Math.max(maxStreak, streak);
+
+    card.classList.remove('correct-flash','wrong-flash');
+    void card.offsetWidth;
+    card.classList.add('correct-flash');
+
+    showMsg(`+${pts}点！ 正解！`, 'text-green-400');
+    setTimeout(() => { currentIdx++; showWord(); }, 700);
+  } else {
+    streak = 0;
+    card.classList.remove('correct-flash','wrong-flash');
+    void card.offsetWidth;
+    card.classList.add('wrong-flash');
+    showMsg(`不正解。正解: ${currentWord}`, 'text-red-400');
+    input.value = '';
+    updateStreak();
+  }
+}
+
+function useHint() {
+  if (hintUsed) return;
+  hintUsed = true;
+  document.getElementById('hint-btn').textContent = `💡 ${currentWord[0].toUpperCase()}...`;
+  document.getElementById('hint-btn').disabled = true;
+  showMsg(`ヒント: 最初の文字は「${currentWord[0].toUpperCase()}」`, 'text-yellow-400');
+}
+
+function skipWord() {
+  skipped++;
+  streak = 0;
+  updateStreak();
+  showMsg(`スキップ（正解: ${currentWord}）`, 'text-slate-400');
+  setTimeout(() => { currentIdx++; showWord(); }, 800);
+}
+
+function showMsg(text, cls) {
+  const el = document.getElementById('msg');
+  el.className = `text-center mt-3 h-6 font-bold ${cls}`;
+  el.textContent = text;
+}
+
+function endGame() {
+  if (timerInterval) clearInterval(timerInterval);
+  document.getElementById('game-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.remove('hidden');
+
+  const isNew = setHS(currentDifficulty, score, maxStreak);
+  const accuracy = wordList.length > 0 ? Math.round((correct / Math.max(currentIdx,1)) * 100) : 0;
+  let emoji = score >= 50 ? '🏆' : score >= 30 ? '⭐' : score >= 15 ? '😊' : '📚';
+
+  document.getElementById('res-emoji').textContent = emoji;
+  document.getElementById('res-score').textContent = `${score} 点`;
+  document.getElementById('res-detail').textContent = `正解: ${correct}語 ／ スキップ: ${skipped}語 ／ 正解率: ${accuracy}%`;
+  document.getElementById('res-streak').textContent = `最大連続正解: ${maxStreak}回`;
+  document.getElementById('res-new').textContent = isNew ? '🎉 新記録！' : '';
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !document.getElementById('game-screen').classList.contains('hidden')) {
+    submitAnswer();
+  }
+});
+
+showMenu();
+</script>
+</body>
+</html>
